@@ -1,0 +1,38 @@
+# Device-specific and secret data: never commit (the published reads are re-included at the end of this file)
+/boards/
+/reads/*
+record.json
+puf_data.h
+psk.h
+
+# Downloaded dataset and caches
+/dataset/
+/data_cache/
+
+# Logs and build outputs
+/logs/
+/logs_sim/
+/build/
+*.bin
+*.elf
+*.hex
+*.map
+*.o
+*.exe
+
+# Python / editors
+__pycache__/
+*.pyc
+venv/
+.venv/
+.vscode/
+.idea/
+.env
+
+# The published raw reads of the three evaluation boards (read_001 to read_010 only). Keep these lines last.
+!/reads/board1/
+!/reads/board2/
+!/reads/board3/
+/reads/board[123]/*
+!/reads/board[123]/read_00[1-9].bin
+!/reads/board[123]/read_010.bin
