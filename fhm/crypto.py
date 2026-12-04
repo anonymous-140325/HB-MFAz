@@ -1,5 +1,5 @@
 """Primitives. K_auth is derived from two factors, the pre-shared key K_PSK and the PUF-derived key K_PUF (auth_key); the device proof
-pi_D is an HMAC-SHA256 under K_auth (the verifier therefore holds K_auth, and neither factor is ever sent in a session).
+pi_C is an HMAC-SHA256 under K_auth (the verifier therefore holds K_auth, and neither factor is ever sent in a session).
 Ed25519 is used only by the verifier, to sign history events."""
 import hashlib
 import hmac
@@ -11,13 +11,13 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .canon import H, enc
 
-FACTOR_DOMAIN = "FH-MFAz/factor/v1"
-KAUTH_DOMAIN = "FH-MFAz/request-auth/v1"
-KDF_SALT = b"FH-MFAz/salt/v1"
+FACTOR_DOMAIN = "HB-MFAz/factor/v1"
+KAUTH_DOMAIN = "HB-MFAz/request-auth/v1"
+KDF_SALT = b"HB-MFAz/salt/v1"
 KEY_BYTES = 32
 
 def factor_mix(k_psk: bytes, k_puf: bytes) -> bytes:
-    """K_mix = H("FH-MFAz/factor/v1" || Encode(K_PSK) || Encode(K_PUF)): SHA-256 over the canonical encoding of the three parts."""
+    """K_mix = H("HB-MFAz/factor/v1" || Encode(K_PSK) || Encode(K_PUF)): SHA-256 over the canonical encoding of the three parts."""
     for name, k in (("K_PSK", k_psk), ("K_PUF", k_puf)):
         if not isinstance(k, (bytes, bytearray)) or len(k) != KEY_BYTES:
             raise ValueError(f"{name} must be {KEY_BYTES} bytes")
@@ -25,7 +25,7 @@ def factor_mix(k_psk: bytes, k_puf: bytes) -> bytes:
 
 def auth_key(k_psk: bytes, k_puf: bytes, id_d: int) -> bytes:
     """PRK    = HKDF-Extract(salt, K_mix)
-    K_auth = HKDF-Expand(PRK, "FH-MFAz/request-auth/v1" || ID_D, 32)        (HKDF-SHA256)
+    K_auth = HKDF-Expand(PRK, "HB-MFAz/request-auth/v1" || ID_C, 32)        (HKDF-SHA256)
     K_mix is an intermediate value and is not stored."""
     kdf = HKDF(algorithm=hashes.SHA256(), length=KEY_BYTES, salt=KDF_SALT, info=enc([KAUTH_DOMAIN, id_d]))
     return kdf.derive(factor_mix(k_psk, k_puf))

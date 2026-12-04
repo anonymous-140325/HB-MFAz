@@ -1,4 +1,4 @@
-// STM32L152RE (NUCLEO-L152RE) platform part of the FH-MFAz board firmware. No HAL, no interrupts, polling only.
+// STM32L152RE (NUCLEO-L152RE) platform part of the HB-MFAz board firmware. No HAL, no interrupts, polling only.
 //   USART2 (PA2 TX / PA3 RX, the ST-LINK virtual COM port) 115200 8N1, HSI 16 MHz
 //   B1 USER button on PC13, LED LD2 on PA5
 // Start-up: ST startup_stm32l152retx.s -> SystemInit -> C++ constructors -> main. The PUF region (SRAM bytes 7168..79871) is not written by any of it:

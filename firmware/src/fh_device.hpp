@@ -1,14 +1,14 @@
-// FH-MFAz device logic, platform independent (no heap, no STL, no libc). Compiled for the STM32 and, unchanged, for the laptop test.
+// HB-MFAz device logic, platform independent (no heap, no STL, no libc). Compiled for the STM32 and, unchanged, for the laptop test.
 //   capture():  reads the selected SRAM cells into W' (1275 bits, packed MSB first).  On the board this runs first thing after reset.
 //   gen():      (P, K0) <- Gen(W) at enrollment, with randomness from noise_seed()   (Phase I)
 //   rep():      K0 <- Rep(W', P): BCH(255,47) decode per block, same steps as fhm.fuzzy.rep (no tag), K0 = SHA-256(packbits(w))
 //   k_auth():   the two-factor key schedule, K0 = K_PUF  (same bytes as fhm.crypto.auth_key):
-//                 K_mix  = SHA-256(enc(["FH-MFAz/factor/v1", K_PSK, K_PUF]))
-//                 PRK    = HKDF-Extract(salt = "FH-MFAz/salt/v1", K_mix)
-//                 K_auth = HKDF-Expand(PRK, info = enc(["FH-MFAz/request-auth/v1", id_d]), 32)
-//   a_bytes():  A = Encode(ID_D, n, ID_V)                                       (Phase II, session establishment)
-//   q_bytes():  Q = Encode(ID_D, sid, op, res, ctx, e, n, R_j, ID_V)             (Phase III, protected request)
-//   proof():    HMAC-SHA256(K_auth, domain || message): pi_A with "FH-MFAz/session/v1", pi_D with "FH-MFAz/transaction/v1"
+//                 K_mix  = SHA-256(enc(["HB-MFAz/factor/v1", K_PSK, K_PUF]))
+//                 PRK    = HKDF-Extract(salt = "HB-MFAz/salt/v1", K_mix)
+//                 K_auth = HKDF-Expand(PRK, info = enc(["HB-MFAz/request-auth/v1", id_d]), 32)
+//   a_bytes():  A = Encode(ID_C, n, ID_V)                                       (Phase II, session establishment)
+//   q_bytes():  Q = Encode(ID_C, sid, op, res, ctx, e, n, R_j, ID_V)             (Phase III, protected request)
+//   proof():    HMAC-SHA256(K_auth, domain || message): pi_A with "HB-MFAz/session/v1", pi_C with "HB-MFAz/transaction/v1"
 //               (same canonical encoding as fhm.canon / fhm.protocol)
 #pragma once
 #include <stddef.h>
@@ -73,7 +73,7 @@ static const uint32_t NOISE_OFFSET = 0x4000u, NOISE_BYTES = 4096u;
 static_assert(NOISE_OFFSET >= 7168u && NOISE_OFFSET + NOISE_BYTES <= 79872u, "noise window outside the unwritten SRAM region");
 
 inline void noise_seed(const volatile uint8_t* sram, const uint32_t* cells , uint32_t salt, uint8_t seed[32]) {
-  static const char DOMAIN[] = "FH-MFAz/seed/v1";
+  static const char DOMAIN[] = "HB-MFAz/seed/v1";
   pufc::Sha256 h;
   h.update((const uint8_t*)DOMAIN, sizeof DOMAIN - 1);
   uint8_t chunk[64];
@@ -96,7 +96,7 @@ inline void noise_seed(const volatile uint8_t* sram, const uint32_t* cells , uin
 
 inline void gen(const pufc::Bch255& bch, const uint8_t* w , const uint8_t seed[32], uint8_t* P , uint8_t K0[32],
                 uint32_t (*clk)() = nullptr, uint32_t* cyc_code = nullptr) {
-  static const char DOMAIN[] = "FH-MFAz/gen/v1";
+  static const char DOMAIN[] = "HB-MFAz/gen/v1";
   uint32_t c0 = clk ? clk() : 0;
   for (int i = 0; i < PBYTES; i++) P[i] = 0;
   for (int b = 0; b < NBLK; b++) {
@@ -141,20 +141,20 @@ struct KdfCycles { uint32_t kmix, extract, expand; };
 inline void k_mix(const uint8_t Kpsk[32], const uint8_t Kpuf[32], uint8_t out[32]) {
   uint8_t m[112];
   Enc e{m, 0, sizeof m, true};
-  size_t at = e.list_begin(); e.str("FH-MFAz/factor/v1"); e.bytes(Kpsk, 32); e.bytes(Kpuf, 32); e.list_end(at);
+  size_t at = e.list_begin(); e.str("HB-MFAz/factor/v1"); e.bytes(Kpsk, 32); e.bytes(Kpuf, 32); e.list_end(at);
   pufc::sha256(m, e.n, out);
   wipe(m, sizeof m);
 }
 
 inline void hkdf_extract(const uint8_t Kmix[32], uint8_t prk[32]) {
-  static const char SALT[] = "FH-MFAz/salt/v1";
+  static const char SALT[] = "HB-MFAz/salt/v1";
   pufc::hmac_sha256_2((const uint8_t*)SALT, sizeof SALT - 1, Kmix, 32, nullptr, 0, prk);
 }
 
 inline void hkdf_expand(const uint8_t prk[32], uint32_t id_d, uint8_t out[32]) {
   uint8_t info[64];
   Enc e{info, 0, sizeof info, true};
-  size_t at = e.list_begin(); e.str("FH-MFAz/request-auth/v1"); e.integer(id_d); e.list_end(at);
+  size_t at = e.list_begin(); e.str("HB-MFAz/request-auth/v1"); e.integer(id_d); e.list_end(at);
   uint8_t one = 1;
   pufc::hmac_sha256_2(prk, 32, info, e.n, &one, 1, out);
 }
@@ -198,8 +198,8 @@ inline size_t a_bytes(uint8_t* buf, size_t cap, uint32_t id_d, const uint8_t n[1
   return e.ok ? e.n : 0;
 }
 
-static const char SESSION_DOMAIN[] = "FH-MFAz/session/v1";
-static const char TRANSACTION_DOMAIN[] = "FH-MFAz/transaction/v1";
+static const char SESSION_DOMAIN[] = "HB-MFAz/session/v1";
+static const char TRANSACTION_DOMAIN[] = "HB-MFAz/transaction/v1";
 
 inline void proof(const uint8_t Kauth[32], const char* domain, const uint8_t* msg, size_t len, uint8_t out[32]) {
   uint8_t d[48];

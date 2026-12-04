@@ -1,9 +1,9 @@
 """Historical access-grant commitment (authorization history).
 
-    R_0     = H("FH-MFAz/genesis/v1" || ID_D || e_0)
-    R_{j+1} = H("FH-MFAz/history/v1" || R_j || Encode(T_j))
+    R_0     = H("HB-MFAz/genesis/v1" || ID_C || e_0)
+    R_{j+1} = H("HB-MFAz/history/v1" || R_j || Encode(T_j))
 
-T_j = (ID_D, ID_G, op, res, scope, policyVersion, e, t_start, t_end, status, ID_V), stored as a dict with exactly these keys.
+T_j = (ID_C, ID_G, op, res, scope, policyVersion, e, t_start, t_end, status, ID_V), stored as a dict with exactly these keys.
 status: "active" (a grant), "revoked" (a grant ID_G, or the whole device with ID_G = "*"), "epoch" (e becomes the new epoch),
         "policy" (policyVersion becomes the new policy version), "access" (the verifier records an accepted request).
 The verifier creates every event: ID_V is its identifier, and its signature covers the canonical encoding of T_j.
@@ -11,9 +11,9 @@ The verifier creates every event: ID_V is its identifier, and its signature cove
 from . import crypto
 from .canon import H, enc
 
-NEXT = "FH-MFAz/history/v1"
-GENESIS = "FH-MFAz/genesis/v1"
-EVENT_DOMAIN = "FH-MFAz/T/v1"
+NEXT = "HB-MFAz/history/v1"
+GENESIS = "HB-MFAz/genesis/v1"
+EVENT_DOMAIN = "HB-MFAz/T/v1"
 
 FIELDS = ("id_d", "id_g", "op", "res", "scope", "policy_version", "epoch", "t_start", "t_end", "status", "id_v")
 STATUSES = ("active", "revoked", "epoch", "policy", "access")
@@ -56,7 +56,7 @@ def verify_event(verifier_pk: bytes, signed: dict) -> bool:
         return False
 
 def genesis_root(id_d: int, e0: int = 0) -> bytes:
-    """R_0 of the chain of device ID_D that starts in epoch e_0 (ID_D = 0: the chain of the system-wide events)."""
+    """R_0 of the chain of device ID_C that starts in epoch e_0 (ID_C = 0: the chain of the system-wide events)."""
     return H(GENESIS, id_d, e0)
 
 def next_root(R_j: bytes, T: dict) -> bytes:

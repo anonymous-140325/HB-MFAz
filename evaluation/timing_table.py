@@ -97,8 +97,8 @@ ALL = [("device", "FE reproduction (BCH decode)", "bch_decode", 2), ("device", "
 
 TEX = [("IoT Device", [("FE reproduction", "bch_decode", 1), ("PUF key hash ($K_{\\mathrm{PUF}}$)", "sha256_k0", 2),
                        ("Factor mixing ($K_{\\mathrm{mix}}$)", "kmix", 2), ("HKDF (extract and expand)", "hkdf", 2),
-                       ("Encode $Q$", "encode_q", 2), ("HMAC proof ($\\pi_D$)", "hmac", 2)]),
-       ("Gateway (Verifier)", [("Tuple issue", "tuple", 3), ("Verifier checks", "checks", 3), ("Sign and commit with CAS", "sign_cas", 3)]),
+                       ("Encode $Q$", "encode_q", 2), ("HMAC tag ($\\pi_C$)", "hmac", 2)]),
+       ("Gateway (Verifier)", [("Challenge issue", "tuple", 3), ("Verifier checks", "checks", 3), ("Commit with CAS", "sign_cas", 3)]),
        ("End-to-end", [("Request start to verdict", "press_to_verdict", 1)])]
 
 def ms(rows, key):

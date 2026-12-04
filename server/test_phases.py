@@ -81,7 +81,7 @@ def failed(d, name):
 print("== Phase I: enrollment and registration")
 for i in (A, B):
     V.register_device({"id_d": i, "k_auth": KEYS[i], "helper": {}})
-check("R_0 = H(\"FH-MFAz/genesis/v1\" || ID_D || e_0), v_0 = 0", state(A)["root"] == sha(l_(s_("FH-MFAz/genesis/v1"), i_(A), i_(0))).hex() and state(A)["version"] == 0)
+check("R_0 = H(\"HB-MFAz/genesis/v1\" || ID_C || e_0), v_0 = 0", state(A)["root"] == sha(l_(s_("HB-MFAz/genesis/v1"), i_(A), i_(0))).hex() and state(A)["version"] == 0)
 check("every device has its own R_0", state(A)["root"] != state(B)["root"])
 
 print("\n== Phase II: session establishment")
@@ -89,10 +89,10 @@ d = login(A)
 sid = d.sid
 check("both factors: a session is created with a lifetime", d.accepted and len(sid) == 32 and d.ttl_ms == 300_000, d.reason)
 rec = V.sessions.record(sid)
-check("the session record holds ID_D, the protocol profile and the status", rec["id_d"] == A and rec["profile"] == "FH-MFAz/v1" and rec["status"] == "active")
+check("the session record holds ID_C, the protocol profile and the status", rec["id_d"] == A and rec["profile"] == "HB-MFAz/v1" and rec["status"] == "active")
 check("creating a session writes nothing into the history", state(A)["version"] == 0)
 check("a session alone grants nothing: the request is rejected (Grant)", failed(go(request(A, sid)), "Grant"))
-check("a wrong key (a missing factor) creates no session", failed(login(A, secrets.token_bytes(32)), "DeviceProofValid"))
+check("a wrong key (a missing factor) creates no session", failed(login(A, secrets.token_bytes(32)), "RequestTagValid"))
 m = auth_msg(A)
 first = V.establish_session(m)
 check("a replayed authentication message creates no session", first.accepted and failed(V.establish_session(m), "Fresh"))
@@ -120,18 +120,18 @@ tup = V.issue_tuple(A)
 m = request(A, sid, ctx={"zone": "lab"}, t=tup)
 q = l_(i_(A), b_(bytes.fromhex(sid)), s_("read"), s_("res1"), tlv(b"d", s_("zone") + s_("lab")), i_(tup["e"]),
        b_(bytes.fromhex(tup["n"])), b_(bytes.fromhex(tup["r_j"])), s_(tup["id_v"]))
-check("pi_D = HMAC(K_auth, \"FH-MFAz/transaction/v1\" || Encode(ID_D, sid, op, res, ctx, e, n, R_j, ID_V))",
-      m["proof"] == mac(KEYS[A], s_("FH-MFAz/transaction/v1") + q).hex())
+check("pi_C = HMAC(K_auth, \"HB-MFAz/transaction/v1\" || Encode(ID_C, sid, op, res, ctx, e, n, R_j, ID_V))",
+      m["proof"] == mac(KEYS[A], s_("HB-MFAz/transaction/v1") + q).hex())
 tup = V.issue_auth_challenge(A)
-check("pi_A = HMAC(K_auth, \"FH-MFAz/session/v1\" || Encode(ID_D, n, ID_V))",
-      auth_msg(A, ch=tup)["proof"] == mac(KEYS[A], s_("FH-MFAz/session/v1") + l_(i_(A), b_(bytes.fromhex(tup["n"])), s_(tup["id_v"]))).hex())
+check("pi_A = HMAC(K_auth, \"HB-MFAz/session/v1\" || Encode(ID_C, n, ID_V))",
+      auth_msg(A, ch=tup)["proof"] == mac(KEYS[A], s_("HB-MFAz/session/v1") + l_(i_(A), b_(bytes.fromhex(tup["n"])), s_(tup["id_v"]))).hex())
 for field, value in (("op", "write"), ("res", "res2"), ("ctx", {"zone": "office"}), ("sid", sid_b), ("e", 7), ("id_v", "gw-B"), ("n", "00" * 16), ("r_j", "11" * 32)):
     x = {**request(A, sid), field: value}
-    check(f"changing {field} after signing is rejected: DeviceProofValid", failed(go(x), "DeviceProofValid"))
+    check(f"changing {field} after signing is rejected: RequestTagValid", failed(go(x), "RequestTagValid"))
 a = auth_msg(A)
 x = request(A, sid)
-check("an authentication proof is not a transaction proof", failed(go({**x, "proof": a["proof"]}), "DeviceProofValid"))
-check("a transaction proof is not an authentication proof", failed(V.establish_session({**a, "proof": x["proof"]}), "DeviceProofValid"))
+check("an authentication proof is not a transaction proof", failed(go({**x, "proof": a["proof"]}), "RequestTagValid"))
+check("a transaction proof is not an authentication proof", failed(V.establish_session({**a, "proof": x["proof"]}), "RequestTagValid"))
 check("a request without sid is malformed", failed(go({k: v for k, v in x.items() if k != "sid"}), "Wellformed"))
 
 print("\n== Phase IV: the verifier creates an authorization event, validates it and updates the history")
@@ -156,8 +156,8 @@ check("an access event cannot be added through Phase IV", V.append_event(access)
 before = state(B)
 ev = V.grant_event(B, "G-hand", "read", "res1", {}, s["policy_version"], s["epoch"], CLOCK[0], CLOCK[0] + 1000)
 r = V.append_event(ev)
-want = sha(l_(s_("FH-MFAz/history/v1"), b_(bytes.fromhex(before["root"])), b_(history.event_bytes(ev["T"]))))
-check("R_{j+1} = H(\"FH-MFAz/history/v1\" || R_j || Encode(T_j)), v_{j+1} = v_j + 1", r[0] == "committed" and r[1] == want.hex() and r[2] == before["version"] + 1)
+want = sha(l_(s_("HB-MFAz/history/v1"), b_(bytes.fromhex(before["root"])), b_(history.event_bytes(ev["T"]))))
+check("R_{j+1} = H(\"HB-MFAz/history/v1\" || R_j || Encode(T_j)), v_{j+1} = v_j + 1", r[0] == "committed" and r[1] == want.hex() and r[2] == before["version"] + 1)
 ch_b = V._pds.chain(B)
 snap = ch_b.snapshot()
 stale = V.grant_event(B, "G-stale", "read", "res1", {}, s["policy_version"], s["epoch"], CLOCK[0], CLOCK[0] + 1000)
@@ -170,15 +170,15 @@ sid = login(A).sid
 writes = V.protected.get("res1", 0)
 d = go(request(A, sid, "write"))
 check("all predicates hold: accepted, and the protected resource acts", d.accepted and V.protected["res1"] == writes + 1 and all(v for _, v in d.accept_terms()), d.resource)
-check("the accept terms are those of Accept(Q, pi_D)", [n.split("(")[0] for n, _ in d.accept_terms()] ==
-      ["SessionValid", "DeviceProofValid", "Fresh", "Current", "not Revoked", "PolicyAllows"])
+check("the accept terms are those of Accept(Q, pi_C)", [n.split("(")[0] for n, _ in d.accept_terms()] ==
+      ["SessionValid", "RequestTagValid", "Fresh", "Current", "not Revoked", "PolicyAllows"])
 m = request(A, sid, "write")
 go(m)
 writes = V.protected["res1"]
 d = go(m)
 check("a replayed request is rejected (Fresh, Current) and the resource does not act", failed(d, "Fresh") and failed(d, "Current") and V.protected["res1"] == writes and d.resource == "")
 d = go(request(A, sid, key=secrets.token_bytes(32)))
-check("SESSION HIJACKING: a stolen valid sid without the factors is rejected: DeviceProofValid only", d.failed() == ["DeviceProofValid"], d.reason)
+check("SESSION HIJACKING: a stolen valid sid without the factors is rejected: RequestTagValid only", d.failed() == ["RequestTagValid"], d.reason)
 d = go(request(B, sid, key=KEYS[B]))
 check("SESSION HIJACKING: a stolen sid used by another enrolled device is rejected: SessionValid", failed(d, "SessionValid"))
 old = V.issue_tuple(A)

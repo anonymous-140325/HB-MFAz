@@ -8,12 +8,12 @@
 // Phase II, session establishment (serial 'S', or B1 long press while there is no session):
 //   board -> relay : @AUTH <id_d>                                   "I want to authenticate"
 //   relay -> board : @CHL <n:32 hex> <ID_v> <P:320 hex>             the challenge and the helper data P_FE (public) from GET /auth/<id_d>
-//   board -> relay : @APROOF <pi_A:64 hex>                          HMAC(K_auth, "FH-MFAz/session/v1" || Encode(ID_D, n, ID_v))
+//   board -> relay : @APROOF <pi_A:64 hex>                          HMAC(K_auth, "HB-MFAz/session/v1" || Encode(ID_C, n, ID_v))
 //   relay -> board : @SES OK <sid:32 hex> <lifetime s>   |   @SES REJECT <reason>
 // Phases III and IV, protected request (serial 'A', or B1 long press while there is a session):
 //   board -> relay : @REQ <id_d> <op> <res> <sid:32 hex>            "I want to make an access request"      (op/res = the selected entry)
 //   relay -> board : @TUP <e> <n:32 hex> <R_j:64 hex> <ID_v> <P:320 hex>   the verifier tuple and the helper data P_FE from GET /tuple/<id_d>
-//   board -> relay : @PROOF <pi_D:64 hex>                           HMAC(K_auth, "FH-MFAz/transaction/v1" || Q), Q built on the board
+//   board -> relay : @PROOF <pi_C:64 hex>                           HMAC(K_auth, "HB-MFAz/transaction/v1" || Q), Q built on the board
 //   relay -> board : @RES ACCEPT|REJECT <reason>                    the verifier's decision (POST /request)
 //   board -> relay : @ERR <reason>                                  the board could not do it (e.g. no fresh power-up, no session)
 // Log lines for the relay (it writes them to logs\): "@BOOT board= id_d= fresh= csr=" at every boot report, and "@TIMING <kind> hz= key=cycles ..."
@@ -118,7 +118,7 @@ inline bool load_helper() {
 }
 
 inline void boot_report() {
-  puts("\n# FH-MFAz board " FH_BOARD_NAME "  id_d="); put_dec(FH_DEVICE_ID);
+  puts("\n# HB-MFAz board " FH_BOARD_NAME "  id_d="); put_dec(FH_DEVICE_ID);
   puts("  BCH(255,47) t=42, " FH_XS(FH_NBLK) " blocks, " FH_XS(FH_N_CELLS) " cells, helper " FH_XS(FH_HELPER_BYTES) " bytes\n");
   puts("# reset flags at the last boot (RCC_CSR 0x"); { uint8_t b[4] = {(uint8_t)(g_csr >> 24), (uint8_t)(g_csr >> 16), (uint8_t)(g_csr >> 8), (uint8_t)g_csr}; put_hex(b, 4); }
   puts("):");

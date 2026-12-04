@@ -1,5 +1,5 @@
 @echo off
-rem Builds the FH-MFAz board firmware for one enrolled board.
+rem Builds the HB-MFAz board firmware for one enrolled board.
 rem Usage:   firmware\build.bat board1        (needs boards\board1\puf_data.h and psk.h from enrollment\provision.py)
 rem Output:  build\board1\fw.elf and fw.bin
 rem Compiler: arm-none-eabi-gcc (tested: GNU Tools for STM32 14.3.rel1). Put it on PATH, or set ARM_GCC_BIN to its "bin" folder.

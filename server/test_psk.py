@@ -28,9 +28,9 @@ def tlv(tag, body):
 
 def by_hand(psk, puf, id_d):
     """The key schedule written out from the equations with hashlib/hmac only (no fhm code, no HKDF library)."""
-    mix = hashlib.sha256(tlv(b"l", tlv(b"s", b"FH-MFAz/factor/v1") + tlv(b"b", psk) + tlv(b"b", puf))).digest()
-    prk = hmac.new(b"FH-MFAz/salt/v1", mix, hashlib.sha256).digest()
-    info = tlv(b"l", tlv(b"s", b"FH-MFAz/request-auth/v1") + tlv(b"i", str(id_d).encode()))
+    mix = hashlib.sha256(tlv(b"l", tlv(b"s", b"HB-MFAz/factor/v1") + tlv(b"b", psk) + tlv(b"b", puf))).digest()
+    prk = hmac.new(b"HB-MFAz/salt/v1", mix, hashlib.sha256).digest()
+    info = tlv(b"l", tlv(b"s", b"HB-MFAz/request-auth/v1") + tlv(b"i", str(id_d).encode()))
     return hmac.new(prk, info + b"\x01", hashlib.sha256).digest()
 
 ID, OTHER = 2001, 2002
@@ -89,9 +89,9 @@ check("both factors correct: accepted", d.accepted, d.reason)
 
 def rejected(name, key):
     d = attempt(key)
-    check(name, (not d.accepted) and d.failed() == ["DeviceProofValid"], d.reason)
+    check(name, (not d.accepted) and d.failed() == ["RequestTagValid"], d.reason)
     d = login(key)
-    check(name + " - and no session", (not d.accepted) and d.failed() == ["DeviceProofValid"], d.reason)
+    check(name + " - and no session", (not d.accepted) and d.failed() == ["RequestTagValid"], d.reason)
 
 rejected("wrong PSK, correct PUF key (a stolen or cloned board without the PSK): rejected", crypto.auth_key(secrets.token_bytes(32), puf, ID))
 rejected("correct PSK, wrong PUF key (the PSK copied to another chip): rejected", crypto.auth_key(psk, secrets.token_bytes(32), ID))

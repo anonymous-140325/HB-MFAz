@@ -1,11 +1,11 @@
-# FH-MFAz: Fuzzy History-Bound Multi-Factor Authentication and Authorization
+# HB-MFAz: History-Bound Multi-Factor Authentication and Authorization
 
-Research prototype of FH-MFAz. An IoT node (STM32 NUCLEO-L152RE) authenticates each access request with a key derived from two factors: a
+Research prototype of HB-MFAz. An IoT node (STM32 NUCLEO-L152RE) authenticates each access request with a key derived from two factors: a
 pre-shared key (PSK) provisioned at enrollment, and a key it rebuilds from the start-up pattern of its own SRAM (SRAM PUF + fuzzy extractor).
 Neither factor is ever sent. The device first establishes a short-lived session with a two-factor authentication exchange; the session grants
 nothing by itself. A verifier accepts a request only if the session is valid and bound to the device, the proof is valid, the nonce is fresh, the
-authorization history the request commits to is current, and a grant covers it. The verifier also issues the grants and revocations: it
-creates each authorization event, validates it and adds it to the history.
+authorization history the request commits to is current, and a grant covers it. The verifier also creates the grants and revocations: it
+builds each authorization event, validates it and adds it to the history.
 
 ```
  NUCLEO-L152RE                      PC (all on localhost)
@@ -20,12 +20,12 @@ creates each authorization event, validates it and adds it to the history.
 
 | Path | Contents |
 |---|---|
-| `firmware/src/` | Board firmware in bare-metal C++: `main.cpp` (clock, serial, button, LED), `fh_app.hpp` (boot report, serial protocol, enrollment, session establishment, access request), `fh_device.hpp` (cell capture, key generation and reconstruction, two-factor key schedule, request encoding, HMAC) |
+| `firmware/src/` | Board firmware in bare-metal C++: `main.cpp` (clock, serial, button, LED), `fh_app.hpp` (boot report, serial protocol, enrollment, session establishment, access request), `fh_device.hpp` (cell capture, key generation and reconstruction, two-factor key schedule with HKDF, request encoding, HMAC) |
 | `firmware/build.bat`, `check.ld` | Firmware build; the link fails if static RAM reaches the SRAM region used as the PUF |
 | `firmware/host/` | The same application code built for the PC, with a recorded SRAM read in place of the SRAM |
 | `lib/pufc/` | Header-only C++ library: SHA-256 / HMAC-SHA256 and BCH(255,k) (no heap, no STL) |
 | `fhm/` | Python core: canonical encoding, primitives, request format, history chain, state with compare-and-swap (CAS), verifier, fuzzy extractor, dataset loader |
-| `server/` | Verifier server with one history chain per device, and its tests |
+| `server/` | Verifier server (Flask) with one history chain per device, and its tests |
 | `relay/` | Serial-to-HTTP relay, the grant tool, and scripts for repeated timing runs |
 | `enrollment/` | Board provisioning (cell list and PSK) |
 | `evaluation/` | Key-regeneration accuracy, bit-security estimate, timing tables |
@@ -58,7 +58,7 @@ The three test scripts in `server/` do not need it. `enrollment/provision.py` (s
 - Python 3.11 and the packages in `requirements.txt`.
 - The public SRAM dataset (needed to choose the PUF cells and for the evaluation): download `crps.csv` from Zenodo, [doi:10.5281/zenodo.7529513](https://doi.org/10.5281/zenodo.7529513), into `dataset\` (or set `FH_DATASET_DIR` to the folder that holds it). The first use parses it and caches the result in `data_cache\`.
 - For the PC build of the board code: MinGW-w64 `g++`.
-- For a real board: one or more NUCLEO-L152RE boards, the Arm GNU toolchain `arm-none-eabi-gcc` (tested: GNU Tools for STM32 14.3.rel1; put it on `PATH` or set `ARM_GCC_BIN` to its `bin` folder), STM32CubeProgrammer (`STM32_Programmer_CLI`) and the ST-LINK virtual COM port driver.
+- For a real board: one or more NUCLEO-L152RE boards, the Arm GNU toolchain `arm-none-eabi-gcc` (tested: GNU Tools for STM32 14.3.rel1 from STM32CubeIDE 2.2; put it on `PATH` or set `ARM_GCC_BIN` to its `bin` folder), STM32CubeProgrammer (`STM32_Programmer_CLI`) and the ST-LINK virtual COM port driver.
 
 All commands below are run in PowerShell from the repository root.
 
@@ -96,19 +96,19 @@ The board code runs on the PC with a recorded read in place of the SRAM. Provisi
 python enrollment\provision.py board1 2001
 ```
 ```powershell
-.irmware\hostuild_host.bat board1
+.\firmware\host\build_host.bat board1
 ```
 ```powershell
 python server\server.py
 ```
 ```powershell
-python relayelay.py --exe buildoard1\host.exe --sram readsoard1ead_007.bin --keys E --quit
+python relay\relay.py --exe build\board1\host.exe --sram reads\board1\read_007.bin --keys E --quit
 ```
 ```powershell
-python relayegister_board.py boardsoard1\device.json --grant read:res1
+python relay\register_board.py boards\board1\device.json --grant read:res1
 ```
 ```powershell
-python relayelay.py --exe buildoard1\host.exe --sram readsoard1ead_003.bin --keys S,A,A --quit
+python relay\relay.py --exe build\board1\host.exe --sram reads\board1\read_003.bin --keys S,A,A --quit
 ```
 
 Runs with the PC build are logged to `logs_sim\`. Some antivirus or application-control tools block newly built, unsigned executables.
@@ -207,21 +207,28 @@ Device times come from the Cortex-M3 cycle counter at 16 MHz. Runs with the PC b
 
 `Encode` / `enc` is the canonical encoding (type tag, 4-byte length, body; dictionary keys sorted). "domain, then X" is the encoded domain string followed by the bytes of X.
 
+Notation follows the paper: the client `C` is the board (`ID_C`, `id_d` in the code), `V` is the verifier, `pi_C` is the request tag and `pi_A` the session proof. The code differs from the paper's equations in two places:
+
+- `Q` also carries the verifier nonce `n`, as in Algorithm 2 (the paper's Eq. 8 leaves it out).
+- `Current` compares the history root `R_j` and the epoch `e_j`; the policy version `v_j` is checked by the compare-and-swap at commit, since the request does not carry `v_j`.
+
+The status of an authorization event is `active` (grant), `revoked`, `epoch`, `policy` or `access` (an accepted request, recorded in Phase IV).
+
 | Phase | Item | Implementation |
 |---|---|---|
-| I Enrollment | Fuzzy extractor | `Gen` on the board; code-offset, BCH(255,47), t = 42, 5 blocks; `w` is one power-up read; `K_PUF = SHA-256(w)`; the helper data is registered at the verifier, which sends it with the challenge (Phase II) and the tuple (Phase III) so that the device can run `Rep` |
+| I Client enrollment and registration | Fuzzy extractor | `Gen` on the board; code-offset, BCH(255,47), t = 42, 5 blocks; `w` is one power-up read; `K_PUF = SHA-256(w)`; the helper data is registered at the verifier, which sends it with the challenge (Phase II) and the tuple (Phase III) so that the device can run `Rep` |
 | I | Randomness of `Gen` | SHA-256 over 4 KB of SRAM start-up noise that nothing has written since power-on (PUF cells cleared), then one hash per block |
 | I | Pre-shared key | `K_PSK`: 32 random bytes per device, drawn at provisioning on the PC, stored in the board's flash |
-| I | Device key | `K_mix = SHA-256(enc(["FH-MFAz/factor/v1", K_PSK, K_PUF]))`; `PRK = HKDF-Extract("FH-MFAz/salt/v1", K_mix)`; `K_auth = HKDF-Expand(PRK, enc(["FH-MFAz/request-auth/v1", ID_D]), 32)`; the verifier stores `K_auth` only |
-| I | Genesis | One chain per device: `R_0 = H("FH-MFAz/genesis/v1", ID_D, e_0)`, `v_0 = 0`; system-wide events are replayed onto a new chain |
-| II Session | Exchange | `A = Encode(ID_D, n, ID_V)`; `pi_A = HMAC(K_auth, "FH-MFAz/session/v1", then A)`; its own nonce set |
-| II | Session record | `sid` (16 random bytes), `ID_D`, profile, status; lifetime 300 s; one active session per device; writes no history |
+| I | Device key | `K_mix = SHA-256(enc(["HB-MFAz/factor/v1", K_PSK, K_PUF]))`; `PRK = HKDF-Extract("HB-MFAz/salt/v1", K_mix)`; `K_auth = HKDF-Expand(PRK, enc(["HB-MFAz/request-auth/v1", ID_C]), 32)`; the verifier stores `K_auth` only |
+| I | Genesis | One chain per device: `R_0 = H("HB-MFAz/genesis/v1", ID_C, e_0)`, `v_0 = 0`; system-wide events are replayed onto a new chain |
+| II Session establishment | Exchange | `A = Encode(ID_C, n, ID_V)`; `pi_A = HMAC(K_auth, "HB-MFAz/session/v1", then A)`; its own nonce set |
+| II | Session record | `sid` (16 random bytes), `ID_C`, profile, status; lifetime 300 s; one active session per device; writes no history |
 | II | End of a session | Superseded by a new one; invalidated by a grant, revocation, epoch or policy event or a re-registration; or expired |
-| III Request | Tuple | `Q = Encode(ID_D, sid, op, res, ctx, e, n, R_j, ID_V)`; the firmware sends an empty `ctx` |
-| III | Proof | `pi_D = HMAC(K_auth, "FH-MFAz/transaction/v1", then Q)` |
-| IV Verification and state update | Events | The verifier builds `T_j = (ID_D, ID_G, op, res, scope, policyVersion, e, t_start, t_end, status, ID_V)` and signs it (Ed25519); validation checks `ID_V` and signature, schema, authority over operation and resource (`ADMIN_POLICY` in `fhm/verifier.py`), epoch and policy version |
-| IV | History | `R_{j+1} = H("FH-MFAz/history/v1", R_j, Encode(T_j))`, committed by compare-and-swap on `(R_j, e_j, v_j)` |
-| IV | Checks | `Wellformed`, `SessionValid`, `Audience`, `Fresh`, `DeviceProofValid`, `Current` (root and epoch), `Grant`, `NotRevoked`, `PolicyAllows` (grant matches the current policy version) |
+| III Protected authorization request | Tuple | `Q = Encode(ID_C, sid, op, res, ctx, e, n, R_j, ID_V)`; the firmware sends an empty `ctx` |
+| III | Proof | `pi_C = HMAC(K_auth, "HB-MFAz/transaction/v1", then Q)` |
+| IV Authorization approval and state update | Events | The verifier builds `T_j = (ID_C, ID_G, op, res, scope, policyVersion, e, t_start, t_end, status, ID_V)` and signs it (Ed25519); validation checks `ID_V` and signature, schema, authority over operation and resource (`ADMIN_POLICY` in `fhm/verifier.py`), epoch and policy version |
+| IV | History | `R_{j+1} = H("HB-MFAz/history/v1", R_j, Encode(T_j))`, committed by compare-and-swap on `(R_j, e_j, v_j)` |
+| IV | Checks | `Wellformed`, `SessionValid`, `Audience`, `Fresh`, `RequestTagValid`, `Current` (root and epoch), `Grant`, `NotRevoked`, `PolicyAllows` (grant matches the current policy version) |
 | IV | Nonce | 16 random bytes, bound to device and verifier, valid 30 s, consumed atomically on acceptance |
 | IV | Accepted request | Recorded as an `access` event (advances the device's root); then a stand-in protected resource acts |
 

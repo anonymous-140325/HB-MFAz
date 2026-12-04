@@ -1,8 +1,8 @@
 """Verifier side: registration (Algorithm 1), session establishment (Phase II), create, validate and append an authorization event
 (Algorithm 2), verify and authorize a request (Algorithm 4), commit a state transition with compare-and-swap.
 
-Accept(Q, pi_D) = SessionValid(sid, ID_D) and DeviceProofValid(Q, pi_D) and Fresh(n) and Current(R_j, e, v_j)
-                  and not Revoked(ID_D, op, res, e) and PolicyAllows(ID_D, op, res, ctx, e)
+Accept(Q, pi_C) = SessionValid(sid, ID_C) and RequestTagValid(Q, pi_C) and Fresh(n) and Current(R_j, e, v_j)
+                  and not Revoked(ID_C, op, res, e) and PolicyAllows(ID_C, op, res, ctx, e)
 Each predicate is evaluated and reported, so a rejected request shows exactly which one failed. The first failure in the order of
 Algorithm 4 is the reason; the nonce is consumed only when every check passed.
 """
@@ -18,14 +18,14 @@ from .session import DEFAULT_TTL_MS, SessionStore
 from .state import StateService
 
 NONCE_TTL_MS = 30_000
-ACCEPT_TERMS = (("SessionValid(sid, ID_D)", ("SessionValid",)),
-                ("DeviceProofValid(Q, pi_D)", ("DeviceProofValid",)),
+ACCEPT_TERMS = (("SessionValid(sid, ID_C)", ("SessionValid",)),
+                ("RequestTagValid(Q, pi_C)", ("RequestTagValid",)),
                 ("Fresh(n)", ("Fresh",)),
                 ("Current(R_j, e, v_j)", ("Current",)),
-                ("not Revoked(ID_D, op, res, e)", ("NotRevoked",)),
-                ("PolicyAllows(ID_D, op, res, ctx, e)", ("Grant", "PolicyAllows")))
-CHECKS = ("Wellformed", "SessionValid", "Audience", "Fresh", "DeviceProofValid", "Current", "Grant", "NotRevoked", "PolicyAllows")
-SESSION_CHECKS = ("Wellformed", "Audience", "Fresh", "DeviceProofValid", "NotRevoked")
+                ("not Revoked(ID_C, op, res, e)", ("NotRevoked",)),
+                ("PolicyAllows(ID_C, op, res, ctx, e)", ("Grant", "PolicyAllows")))
+CHECKS = ("Wellformed", "SessionValid", "Audience", "Fresh", "RequestTagValid", "Current", "Grant", "NotRevoked", "PolicyAllows")
+SESSION_CHECKS = ("Wellformed", "Audience", "Fresh", "RequestTagValid", "NotRevoked")
 
 ADMIN_POLICY = {"ops": ("read", "write"), "res": ("res*",), "admin": True}
 
@@ -63,7 +63,7 @@ class Verifier:
         self._priv, self.pk = crypto.new_keypair()
 
     def register_device(self, record: dict):
-        """Registers ID_D, the verification material (the MAC key K_auth), the helper data and the enrollment epoch e0."""
+        """Registers ID_C, the verification material (the MAC key K_auth), the helper data and the enrollment epoch e0."""
         self.devices[record["id_d"]] = {"k_auth": record["k_auth"], "helper": record["helper"], "e0": self.state.snapshot().epoch}
         self.sessions.invalidate(record["id_d"], "invalidated (device registered again)")
 
@@ -126,9 +126,9 @@ class Verifier:
         add("Audience", msg["id_v"] == self.id, f"ID_V={msg['id_v']!r}, this verifier is {self.id!r}")
         add("Fresh", *self._fresh(msg["n"], id_d, self._auth_nonces))
         if dev is None:
-            add("DeviceProofValid", False, "unknown device")
+            add("RequestTagValid", False, "unknown device")
         else:
-            add("DeviceProofValid", crypto.mac_verify(dev["k_auth"], bytes.fromhex(msg["proof"]), session_message(msg)),
+            add("RequestTagValid", crypto.mac_verify(dev["k_auth"], bytes.fromhex(msg["proof"]), session_message(msg)),
                 "HMAC-SHA256 under K_auth (PSK + PUF key)")
         revoked = id_d in self.state.snapshot().revoked_devices
         add("NotRevoked", not revoked, "device revoked" if revoked else "not revoked")
@@ -261,9 +261,9 @@ class Verifier:
         add("Fresh", *self._fresh(q["n"], q["id_d"]))
 
         if dev is None:
-            add("DeviceProofValid", False, "unknown device")
+            add("RequestTagValid", False, "unknown device")
         else:
-            add("DeviceProofValid", crypto.mac_verify(dev["k_auth"], bytes.fromhex(msg["proof"]), transaction_message(q)),
+            add("RequestTagValid", crypto.mac_verify(dev["k_auth"], bytes.fromhex(msg["proof"]), transaction_message(q)),
                 "HMAC-SHA256 over the exact tuple Q")
 
         s = self.state.snapshot()

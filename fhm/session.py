@@ -9,7 +9,7 @@ Lifecycle: active -> superseded (the device authenticated again: rotation)
 import os
 import threading
 
-PROFILE = "FH-MFAz/v1"
+PROFILE = "HB-MFAz/v1"
 DEFAULT_TTL_MS = 300_000
 
 class SessionStore:
@@ -29,7 +29,7 @@ class SessionStore:
         return sid
 
     def check(self, sid: str, id_d: int):
-        """SessionValid(sid, ID_D): the session exists, is bound to this device, is active and has not expired. -> (ok, detail)"""
+        """SessionValid(sid, ID_C): the session exists, is bound to this device, is active and has not expired. -> (ok, detail)"""
         with self._lock:
             r = self._sessions.get(sid)
             if r is None:

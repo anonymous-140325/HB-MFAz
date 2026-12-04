@@ -84,7 +84,7 @@ mx["r_j"] = V.device_state(B)["root"]
 d_x = go(mx)
 check("B's root in A's request is rejected: Current", (not d_x.accepted) and "Current" in d_x.failed())
 d_k = go(mkreq(A, key=KEYS[B]))
-check("a proof made with B's key for A is rejected: DeviceProofValid", (not d_k.accepted) and "DeviceProofValid" in d_k.failed())
+check("a proof made with B's key for A is rejected: RequestTagValid", (not d_k.accepted) and "RequestTagValid" in d_k.failed())
 tA = V.issue_tuple(A)
 d_n = go(mkreq(B, t=tA))
 check("A's nonce used by B is rejected: Fresh", (not d_n.accepted) and "Fresh" in d_n.failed(), d_n.reason)

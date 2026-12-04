@@ -1,11 +1,11 @@
-"""Laptop relay between the STM32 board (USB serial) and the FH-MFAz verifier server (server\\server.py, HTTP).
+"""Laptop relay between the STM32 board (USB serial) and the HB-MFAz verifier server (server\\server.py, HTTP).
 
 The board has no network. It prints a request line over the USB serial line; this script does the HTTP part:
     board  @ENROLL <id_d> <K_auth> <P> ->  POST /register          ->  board  @ENR OK <e0> | @ENR REJECT <reason>   (Phase I)
     board  @AUTH <id_d>               ->  GET  /auth/<id_d>       ->  board  @CHL <n> <ID_v> <P_FE>               (Phase II)
     board  @APROOF <pi_A>             ->  POST /session             ->  board  @SES OK <sid> <ttl> | @SES REJECT <reason>
     board  @REQ <id_d> <op> <res> <sid> ->  GET /tuple/<id_d>     ->  board  @TUP <e> <n> <R_j> <ID_v> <P_FE>     (Phase III)
-    board  @PROOF <pi_D>              ->  POST /request (Q + proof) ->  board  @RES ACCEPT|REJECT <reason>        (Phase IV)
+    board  @PROOF <pi_C>              ->  POST /request (Q + proof) ->  board  @RES ACCEPT|REJECT <reason>        (Phase IV)
 The relay builds no key and no proof; the board does. It only carries messages. At enrollment it passes K_auth on to the verifier
 (the provisioning channel is assumed secure) and writes it to no log; logs\\enrollments.jsonl keeps the public helper data and a
 4-byte fingerprint, logs\\enroll_board_timings.csv the times of every enrollment.

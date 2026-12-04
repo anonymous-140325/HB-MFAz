@@ -1,13 +1,13 @@
 """Messages of the protocol and their canonical encodings. The firmware (fh_device.hpp) builds exactly the same bytes.
 
 Phase II, session establishment (two-factor authentication exchange):
-    A    = Encode(ID_D, n, ID_V)
-    pi_A = HMAC_{K_auth}("FH-MFAz/session/v1" || A)
+    A    = Encode(ID_C, n, ID_V)
+    pi_A = HMAC_{K_auth}("HB-MFAz/session/v1" || A)
     wire: id_d, n, id_v, proof
 
 Phase III, protected request:
-    Q    = Encode(ID_D, sid, op, res, ctx, e, n, R_j, ID_V)
-    pi_D = HMAC_{K_auth}("FH-MFAz/transaction/v1" || Q)
+    Q    = Encode(ID_C, sid, op, res, ctx, e, n, R_j, ID_V)
+    pi_C = HMAC_{K_auth}("HB-MFAz/transaction/v1" || Q)
     wire: id_d, sid, op, res, ctx, e, n, r_j, id_v, proof      (ctx is part of Q: the proof covers it and the policy check reads it)
 
 Encode is the canonical encoding of fhm.canon; "domain || X" is the encoded domain string followed by the bytes of X.
@@ -18,8 +18,8 @@ import re
 
 from .canon import enc
 
-SESSION_DOMAIN = "FH-MFAz/session/v1"
-TRANSACTION_DOMAIN = "FH-MFAz/transaction/v1"
+SESSION_DOMAIN = "HB-MFAz/session/v1"
+TRANSACTION_DOMAIN = "HB-MFAz/transaction/v1"
 Q_FIELDS = ("id_d", "sid", "op", "res", "ctx", "e", "n", "r_j", "id_v")
 A_FIELDS = ("id_d", "n", "id_v")
 _HEX = {"sid": 32, "n": 32, "r_j": 64, "proof": 64}
@@ -28,20 +28,20 @@ class MalformedRequest(ValueError):
     pass
 
 def q_bytes(q: dict) -> bytes:
-    """Q = Encode(ID_D, sid, op, res, ctx, e, n, R_j, ID_V)."""
+    """Q = Encode(ID_C, sid, op, res, ctx, e, n, R_j, ID_V)."""
     return enc([q["id_d"], bytes.fromhex(q["sid"]), q["op"], q["res"], q["ctx"], q["e"], bytes.fromhex(q["n"]),
                 bytes.fromhex(q["r_j"]), q["id_v"]])
 
 def transaction_message(q: dict) -> bytes:
-    """What pi_D authenticates: "FH-MFAz/transaction/v1" || Q."""
+    """What pi_C authenticates: "HB-MFAz/transaction/v1" || Q."""
     return enc(TRANSACTION_DOMAIN) + q_bytes(q)
 
 def a_bytes(a: dict) -> bytes:
-    """A = Encode(ID_D, n, ID_V)."""
+    """A = Encode(ID_C, n, ID_V)."""
     return enc([a["id_d"], bytes.fromhex(a["n"]), a["id_v"]])
 
 def session_message(a: dict) -> bytes:
-    """What pi_A authenticates: "FH-MFAz/session/v1" || A."""
+    """What pi_A authenticates: "HB-MFAz/session/v1" || A."""
     return enc(SESSION_DOMAIN) + a_bytes(a)
 
 def _check(msg, fields, ints, strings):
